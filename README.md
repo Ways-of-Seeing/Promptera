@@ -2,12 +2,14 @@
 
 # 🪄 Promptera
 
+A work by [Ways of Seeing](https://ways-of-seeing.github.io).
+
 **Promptera** is a native macOS app that lives in your **Menu Bar**, integrating a **Clipboard History Manager** with a **Prompt Engineering Harness** based on the Oxair methodology (*"How to Create Your Own AI Prompt Generator That Works Forever"*).
 
 Promptera runs **100% locally and privately** with **Metal** hardware acceleration on your **Apple Silicon (M4)** processor using local models via **Ollama**, with a primary focus on **Gemma** — the small, efficient model from Google — to generate Master Prompts from the user's need.
 
-[![CI](https://github.com/lucasrafaldini/promptera/workflows/CI/badge.svg)](https://github.com/lucasrafaldini/promptera/actions)
-[![Release](https://github.com/lucasrafaldini/promptera/workflows/Release/badge.svg)](https://github.com/lucasrafaldini/promptera/actions)
+[![CI](https://github.com/Ways-of-Seeing/Promptera/workflows/CI/badge.svg)](https://github.com/Ways-of-Seeing/Promptera/actions)
+[![Release](https://github.com/Ways-of-Seeing/Promptera/workflows/Release/badge.svg)](https://github.com/Ways-of-Seeing/Promptera/actions)
 [![Swift](https://img.shields.io/badge/Swift-5.9+-orange.svg)](https://swift.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS%2014%2B-lightgrey.svg)](https://apple.com/macos)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -18,7 +20,7 @@ Promptera runs **100% locally and privately** with **Metal** hardware accelerati
 
 ## 📸 Screenshots
 
-Download the latest `.dmg` in [Releases](https://github.com/lucasrafaldini/Promptera/releases/latest).
+Download the latest `.dmg` in [Releases](https://github.com/Ways-of-Seeing/Promptera/releases/latest).
 
 | | |
 |---|---|
@@ -249,9 +251,9 @@ promptera/
 We love contributions! See our [Contributing Guide](CONTRIBUTING.md) to get started.
 
 ### Good First Issues
-- [Global keyboard shortcut](https://github.com/lucasrafaldini/Promptera/issues/3)
-- [Multiple LLM providers](https://github.com/lucasrafaldini/Promptera/issues/6)
-- [New domain presets](https://github.com/lucasrafaldini/Promptera/issues?q=label%3Aenhancement)
+- [Global keyboard shortcut](https://github.com/Ways-of-Seeing/Promptera/issues/3)
+- [Multiple LLM providers](https://github.com/Ways-of-Seeing/Promptera/issues/6)
+- [New domain presets](https://github.com/Ways-of-Seeing/Promptera/issues?q=label%3Aenhancement)
 
 ### Hacktoberfest
 This project participates in **Hacktoberfest**! Issues tagged with `hacktoberfest` are ideal for contributions during the event.
@@ -275,9 +277,9 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 ## 📞 Support
 
-- 🐛 [Report Bug](https://github.com/lucasrafaldini/promptera/issues/new?template=bug_report.md)
-- 💡 [Request Feature](https://github.com/lucasrafaldini/promptera/issues/new?template=feature_request.md)
-- 💬 [Discussions](https://github.com/lucasrafaldini/promptera/discussions)
+- 🐛 [Report Bug](https://github.com/Ways-of-Seeing/Promptera/issues/new?template=bug_report.md)
+- 💡 [Request Feature](https://github.com/Ways-of-Seeing/Promptera/issues/new?template=feature_request.md)
+- 💬 [Discussions](https://github.com/Ways-of-Seeing/Promptera/discussions)
 
 ---
 

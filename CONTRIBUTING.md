@@ -36,7 +36,7 @@ Este projeto é um **Meta-Prompt Harness** nativo para macOS que vive na Menu Ba
 
 ### Instalação
 ```bash
-git clone https://github.com/lucasrafaldini/Promptera.git
+git clone https://github.com/Ways-of-Seeing/Promptera.git
 cd promptera
 swift build
 ```

@@ -2,12 +2,14 @@
 
 # 🪄 Promptera
 
+Una obra de [Ways of Seeing](https://ways-of-seeing.github.io).
+
 **Promptera** es una aplicación nativa para macOS que vive directamente en tu **Menu Bar**, integrando un gestor de **Historial de Clipboard (Copiar-Pegar)** con un **Harness de Ingeniería de Prompts** basado en la metodología del artículo de referencia (*Oxair*: *"How to Create Your Own AI Prompt Generator That Works Forever"*).
 
 Promptera está diseñado para ejecutarse **100% local y privado** con aceleración de hardware **Metal** en tu procesador **Apple Silicon (M4)** utilizando modelos locales vía **Ollama**.
 
-[![CI](https://github.com/lucasrafaldini/promptera/workflows/CI/badge.svg)](https://github.com/lucasrafaldini/promptera/actions)
-[![Release](https://github.com/lucasrafaldini/promptera/workflows/Release/badge.svg)](https://github.com/lucasrafaldini/promptera/actions)
+[![CI](https://github.com/Ways-of-Seeing/Promptera/workflows/CI/badge.svg)](https://github.com/Ways-of-Seeing/Promptera/actions)
+[![Release](https://github.com/Ways-of-Seeing/Promptera/workflows/Release/badge.svg)](https://github.com/Ways-of-Seeing/Promptera/actions)
 [![Swift](https://img.shields.io/badge/Swift-5.9+-orange.svg)](https://swift.org)
 [![Platform](https://img.shields.io/badge/Platform-macOS%2014%2B-lightgrey.svg)](https://apple.com/macos)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -18,7 +20,7 @@ Promptera está diseñado para ejecutarse **100% local y privado** con aceleraci
 
 ## 📸 Capturas de Pantalla
 
-Descarga el `.dmg` más reciente en [Releases](https://github.com/lucasrafaldini/Promptera/releases/latest).
+Descarga el `.dmg` más reciente en [Releases](https://github.com/Ways-of-Seeing/Promptera/releases/latest).
 
 | | |
 |---|---|
@@ -206,9 +208,9 @@ promptera/
 ¡Nos encantan las contribuciones! Consulta nuestra [Guía de Contribución](CONTRIBUTING.md) para empezar.
 
 ### Good First Issues
-- [Atajo global de teclado](https://github.com/lucasrafaldini/Promptera/issues/3)
-- [Múltiples proveedores LLM](https://github.com/lucasrafaldini/Promptera/issues/6)
-- [Nuevos presets de dominio](https://github.com/lucasrafaldini/Promptera/issues?q=label%3Aenhancement)
+- [Atajo global de teclado](https://github.com/Ways-of-Seeing/Promptera/issues/3)
+- [Múltiples proveedores LLM](https://github.com/Ways-of-Seeing/Promptera/issues/6)
+- [Nuevos presets de dominio](https://github.com/Ways-of-Seeing/Promptera/issues?q=label%3Aenhancement)
 
 ### Hacktoberfest
 ¡Este proyecto participa en **Hacktoberfest**! Los issues marcados con `hacktoberfest` son ideales para contribuciones durante el evento.
@@ -232,9 +234,9 @@ Licencia MIT - ver [LICENSE](LICENSE) para detalles.
 
 ## 📞 Soporte
 
-- 🐛 [Reportar Bug](https://github.com/lucasrafaldini/promptera/issues/new?template=bug_report.md)
-- 💡 [Solicitar Feature](https://github.com/lucasrafaldini/promptera/issues/new?template=feature_request.md)
-- 💬 [Discusiones](https://github.com/lucasrafaldini/promptera/discussions)
+- 🐛 [Reportar Bug](https://github.com/Ways-of-Seeing/Promptera/issues/new?template=bug_report.md)
+- 💡 [Solicitar Feature](https://github.com/Ways-of-Seeing/Promptera/issues/new?template=feature_request.md)
+- 💬 [Discusiones](https://github.com/Ways-of-Seeing/Promptera/discussions)
 
 ---
 

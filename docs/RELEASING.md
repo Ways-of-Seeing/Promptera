@@ -22,7 +22,7 @@ Promptera uses [Sparkle 2](https://sparkle-project.org). The app reads the
 appcast from:
 
 ```text
-https://github.com/lucasrafaldini/Promptera/releases/latest/download/appcast.xml
+https://github.com/Ways-of-Seeing/Promptera/releases/latest/download/appcast.xml
 ```
 
 ### One-time key setup

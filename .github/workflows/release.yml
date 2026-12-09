@@ -133,7 +133,7 @@ jobs:
           cp "build/Promptera-$VERSION.zip" build/appcast/
           echo "$SPARKLE_PRIVATE_KEY" | ./bin/generate_appcast \
             --ed-key-file - \
-            --download-url-prefix "https://github.com/lucasrafaldini/Promptera/releases/download/$VERSION/" \
+            --download-url-prefix "https://github.com/Ways-of-Seeing/Promptera/releases/download/$VERSION/" \
             build/appcast
           cp build/appcast/appcast.xml build/appcast.xml
 

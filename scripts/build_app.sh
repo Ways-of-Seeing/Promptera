@@ -73,7 +73,7 @@ cat << EOF > "$CONTENTS_DIR/Info.plist"
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <key>SUFeedURL</key>
-    <string>https://github.com/lucasrafaldini/Promptera/releases/latest/download/appcast.xml</string>
+    <string>https://github.com/Ways-of-Seeing/Promptera/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key>
     <string>nXVGT8+XDRmAze4eZxcLpNGDDsjnPPxSw8apy8m7kSM=</string>
     <key>SUEnableAutomaticChecks</key>
