@@ -7,6 +7,8 @@ public struct OllamaSetupWizardView: View {
     @ObservedObject var state: PrompteraState
     @State private var currentStep: SetupStep = .installOllama
     @State private var showingSkipConfirmation = false
+    @State private var baseURLText: String = ""
+    @State private var compatibleTestError: String?
 
     public enum SetupStep: Int, CaseIterable, Identifiable {
         case installOllama = 1
@@ -74,39 +76,45 @@ public struct OllamaSetupWizardView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Progresso dos passos
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            ForEach(SetupStep.allCases) { step in
-                                StepIndicator(step: step, isActive: currentStep == step, isDone: step.rawValue < currentStep.rawValue)
+                    providerPickerCard
+
+                    if state.providerKind == .ollama {
+                        // Progresso dos passos
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                ForEach(SetupStep.allCases) { step in
+                                    StepIndicator(step: step, isActive: currentStep == step, isDone: step.rawValue < currentStep.rawValue)
+                                }
+                            }
+                            Text(currentStep.title)
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(PrompteraColors.textPrimary)
+                            Text(currentStep.subtitle)
+                                .font(.callout)
+                                .foregroundStyle(PrompteraColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(16)
+                        .background(PrompteraColors.surfaceSecondary)
+                        .cornerRadius(12)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(PrompteraColors.borderSubtle, lineWidth: 1)
+                        )
+
+                        // Conteúdo do passo atual
+                        Group {
+                            switch currentStep {
+                            case .installOllama: installOllamaStep
+                            case .startOllama: startOllamaStep
+                            case .pullGemma: pullGemmaStep
+                            case .finished: finishedStep
                             }
                         }
-                        Text(currentStep.title)
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(PrompteraColors.textPrimary)
-                        Text(currentStep.subtitle)
-                            .font(.callout)
-                            .foregroundStyle(PrompteraColors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        compatibleProviderContent
                     }
-                    .padding(16)
-                    .background(PrompteraColors.surfaceSecondary)
-                    .cornerRadius(12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(PrompteraColors.borderSubtle, lineWidth: 1)
-                    )
-
-                    // Conteúdo do passo atual
-                    Group {
-                        switch currentStep {
-                        case .installOllama: installOllamaStep
-                        case .startOllama: startOllamaStep
-                        case .pullGemma: pullGemmaStep
-                        case .finished: finishedStep
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: 40)
                 }
@@ -116,7 +124,11 @@ public struct OllamaSetupWizardView: View {
             // Rodapé com ações
             VStack(spacing: 12) {
                 Divider().background(PrompteraColors.borderSubtle)
-                footerActions
+                if state.providerKind == .ollama {
+                    footerActions
+                } else {
+                    compatibleFooter
+                }
             }
             .padding(16)
             .background(PrompteraColors.surfacePrimary)
@@ -125,9 +137,15 @@ public struct OllamaSetupWizardView: View {
         .background(PrompteraColors.surfacePrimary)
         .onAppear {
             refreshStepFromStatus()
+            syncBaseURLText()
         }
         .onChange(of: state.ollamaSetupStatus) { _, _ in
-            refreshStepFromStatus()
+            if state.providerKind == .ollama {
+                refreshStepFromStatus()
+            }
+        }
+        .onChange(of: state.providerKind) { _, _ in
+            syncBaseURLText()
         }
         .confirmationDialog(L10n.t("Pular a configuração do Gemma?"), isPresented: $showingSkipConfirmation, titleVisibility: .visible) {
             Button(L10n.t("Sim, pular e usar outro modelo"), role: .destructive) {
@@ -137,6 +155,192 @@ public struct OllamaSetupWizardView: View {
             Button(L10n.t("Cancelar"), role: .cancel) {}
         } message: {
             Text(L10n.t("Sem o Gemma, o harness de guardrails não estará ativo e a saída pode não ficar na língua do vendor (Inglês)."))
+        }
+    }
+
+    // MARK: - Multi-provedor
+
+    private var providerPickerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.t("Como você quer rodar o Promptera?"))
+                .font(.headline)
+                .foregroundStyle(PrompteraColors.textPrimary)
+            Text(L10n.t("O Promptera roda 100% local. Escolha o provedor de LLM que você já usa."))
+                .font(.callout)
+                .foregroundStyle(PrompteraColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Picker(L10n.t("Provedor"), selection: Binding(
+                get: { state.providerKind },
+                set: { newKind in
+                    Task {
+                        await state.updateProviderKind(newKind)
+                        if newKind == .ollama {
+                            await state.checkOllamaReadiness()
+                        }
+                    }
+                }
+            )) {
+                ForEach(LLMProviderKind.allCases) { kind in
+                    Text(kind.displayName).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Text(state.providerKind.helpText)
+                .font(.caption)
+                .foregroundStyle(PrompteraColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .background(PrompteraColors.surfaceSecondary)
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(PrompteraColors.borderSubtle, lineWidth: 1)
+        )
+    }
+
+    private var compatibleProviderContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(L10n.t("Conectar ao %@", state.providerKind.displayName), systemImage: "bolt.horizontal.circle")
+                .font(.headline)
+                .foregroundStyle(PrompteraColors.textPrimary)
+            Text(L10n.t("Informe a URL do servidor local compatível com a API OpenAI (ex.: LM Studio em http://127.0.0.1:1234)."))
+                .font(.callout)
+                .foregroundStyle(PrompteraColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider().background(PrompteraColors.borderSubtle)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.t("URL do Servidor"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(PrompteraColors.textSecondary)
+
+                HStack(spacing: 8) {
+                    Image(systemName: "link")
+                        .foregroundStyle(PrompteraColors.textSecondary)
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+
+                    TextField(state.providerKind.defaultBaseURL.absoluteString, text: $baseURLText)
+                        .textFieldStyle(.plain)
+                        .font(.system(.callout, design: .monospaced))
+                        .onSubmit(testCompatibleConnection)
+
+                    Button(action: testCompatibleConnection) {
+                        Label(L10n.t("Testar conexão"), systemImage: "bolt")
+                            .font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(state.isRefreshingModels)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(PrompteraColors.surfaceSecondary)
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(compatibleTestError == nil ? PrompteraColors.borderDefault : PrompteraColors.error, lineWidth: 1)
+                )
+
+                if let compatibleTestError {
+                    Text(compatibleTestError)
+                        .font(.caption)
+                        .foregroundStyle(PrompteraColors.error)
+                }
+            }
+
+            Divider().background(PrompteraColors.borderSubtle)
+
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(state.isOllamaConnected ? PrompteraColors.success : PrompteraColors.error)
+                    .frame(width: 12, height: 12)
+                    .accessibilityHidden(true)
+                Text(state.isOllamaConnected
+                     ? L10n.t("%@ Conectado", state.providerKind.displayName)
+                     : L10n.t("%@ Não Detectado", state.providerKind.displayName))
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(PrompteraColors.textPrimary)
+                Spacer()
+            }
+
+            if !state.availableModels.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.t("%d modelos disponíveis", state.availableModels.count))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(PrompteraColors.textSecondary)
+                    Text(state.availableModels.prefix(6).map(\.name).joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(PrompteraColors.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(16)
+        .background(PrompteraColors.surfaceSecondary)
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(PrompteraColors.borderSubtle, lineWidth: 1)
+        )
+    }
+
+    private var compatibleFooter: some View {
+        HStack(spacing: 10) {
+            Button {
+                state.setGemmaSetupCompleted(true)
+                state.setStatus(L10n.t("Configuração pulada. Você pode trocar de provedor em Configurações."), kind: .info)
+            } label: {
+                Text(L10n.t("Pular configuração"))
+                    .font(.callout)
+                    .foregroundStyle(PrompteraColors.textSecondary)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button {
+                state.setGemmaSetupCompleted(true)
+                state.setStatus(L10n.t("Pronto! %@ configurado.", state.providerKind.displayName), kind: .success)
+            } label: {
+                Label(L10n.t("Começar a usar o Promptera"), systemImage: "checkmark.circle.fill")
+                    .font(.callout.weight(.medium))
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .disabled(!state.isOllamaConnected)
+        }
+    }
+
+    private func syncBaseURLText() {
+        Task {
+            let url = await state.currentBaseURL()
+            await MainActor.run {
+                baseURLText = url.absoluteString
+            }
+        }
+    }
+
+    private func testCompatibleConnection() {
+        let trimmed = baseURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host != nil else {
+            compatibleTestError = L10n.t("URL inválida. Use o formato http://host:porta")
+            return
+        }
+        compatibleTestError = nil
+        baseURLText = trimmed
+        Task {
+            await state.applyBaseURL(url)
+            if !state.isOllamaConnected {
+                compatibleTestError = L10n.t("Não foi possível conectar. Verifique se o servidor está rodando.")
+            }
         }
     }
 
