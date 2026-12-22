@@ -17,7 +17,7 @@ permissions:
 jobs:
   release:
     name: Create Release
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 30
 
     steps:
@@ -26,8 +26,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
+      # Uses the runner's default Xcode: GitHub replaces patch versions over time,
+      # so a pinned Xcode_X.Y.app path eventually disappears from the image.
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
 
       - name: Extract version
         id: version
