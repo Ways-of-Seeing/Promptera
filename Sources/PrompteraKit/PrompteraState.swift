@@ -50,8 +50,23 @@ public final class PrompteraState: ObservableObject {
     
     public let clipboardManager: ClipboardManager
     public let ollamaClient: OllamaClient
-    public let promptHarness: PromptHarness
-    public let gemmaGuardrailHarness: GemmaGuardrailHarness
+
+    /// Backend selected in Settings. `.ollama` reuses `ollamaClient`; other kinds
+    /// route through `compatibleClient`.
+    @Published public private(set) var providerKind: LLMProviderKind = .ollama
+    private var compatibleClient = OpenAICompatibleClient(baseURL: LLMProviderKind.lmStudio.defaultBaseURL)
+
+    /// Harnesses are built on demand so they always use the active provider.
+    public var promptHarness: PromptHarness { PromptHarness(provider: activeProvider) }
+    public var gemmaGuardrailHarness: GemmaGuardrailHarness { GemmaGuardrailHarness(provider: activeProvider) }
+
+    /// The provider currently selected in Settings.
+    public var activeProvider: any LLMProvider {
+        switch providerKind {
+        case .ollama: return ollamaClient
+        case .lmStudio, .openAICompatible: return compatibleClient
+        }
+    }
     
     private var generationTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
@@ -63,6 +78,9 @@ public final class PrompteraState: ObservableObject {
     private let selectedPresetKey = "promptera_selected_preset"
     private let selectedModeKey = "promptera_selected_mode"
     private let ollamaBaseURLKey = "promptera_ollama_base_url"
+    private let providerKindKey = "promptera_provider_kind"
+    private let lmStudioBaseURLKey = "promptera_lmstudio_base_url"
+    private let openAIBaseURLKey = "promptera_openai_base_url"
     private let libraryStorageKey = "promptera_prompt_library"
     private let maxLibraryItems = 100
 
@@ -137,22 +155,27 @@ public final class PrompteraState: ObservableObject {
         let cm = clipboardManager ?? ClipboardManager()
         self.clipboardManager = cm
         self.ollamaClient = ollamaClient
-        self.promptHarness = PromptHarness(ollamaClient: ollamaClient)
-        self.gemmaGuardrailHarness = GemmaGuardrailHarness(ollamaClient: ollamaClient)
         loadPersistedLibrary()
-        
+
         // Load persisted settings, then refresh using the saved server URL
         // (sequenced, so the first request never goes to the default URL by mistake).
         let savedURL = loadPersistedSettings()
         loadPersistedGemmaSettings()
+
+        let kind = loadPersistedProviderKind()
+        self.providerKind = kind
+        self.compatibleClient = OpenAICompatibleClient(baseURL: loadPersistedBaseURL(for: kind) ?? kind.defaultBaseURL)
+
         guard autoRefresh else { return }
-        
+
         Task {
-            if let savedURL {
+            if kind == .ollama, let savedURL {
                 await ollamaClient.setBaseURL(savedURL)
             }
             await refreshModels()
-            await checkOllamaReadiness()
+            if kind == .ollama {
+                await checkOllamaReadiness()
+            }
         }
     }
     
@@ -320,10 +343,51 @@ public final class PrompteraState: ObservableObject {
         settingsStorage.set(url.absoluteString, forKey: ollamaBaseURLKey)
     }
     
-    /// Saves the URL, points the client at it and reloads the model list, in order.
+    /// Saves the URL for the active provider, points it there and reloads models.
     public func applyOllamaBaseURL(_ url: URL) async {
-        settingsStorage.set(url.absoluteString, forKey: ollamaBaseURLKey)
-        await ollamaClient.setBaseURL(url)
+        await applyBaseURL(url)
+    }
+
+    // MARK: - Provider selection (multi-provider support)
+
+    private func loadPersistedProviderKind() -> LLMProviderKind {
+        settingsStorage.string(forKey: providerKindKey)
+            .flatMap(LLMProviderKind.init(rawValue:)) ?? .ollama
+    }
+
+    private func baseURLKey(for kind: LLMProviderKind) -> String {
+        switch kind {
+        case .ollama: return ollamaBaseURLKey
+        case .lmStudio: return lmStudioBaseURLKey
+        case .openAICompatible: return openAIBaseURLKey
+        }
+    }
+
+    private func loadPersistedBaseURL(for kind: LLMProviderKind) -> URL? {
+        settingsStorage.string(forKey: baseURLKey(for: kind)).flatMap(URL.init(string:))
+    }
+
+    /// Base URL of the active provider (used to prefill Settings).
+    public func currentBaseURL() async -> URL {
+        await activeProvider.currentBaseURL()
+    }
+
+    /// Persists the URL for the active provider and reconnects.
+    public func applyBaseURL(_ url: URL) async {
+        settingsStorage.set(url.absoluteString, forKey: baseURLKey(for: providerKind))
+        await activeProvider.setBaseURL(url)
+        await refreshModels()
+    }
+
+    /// Switches the active provider and reconnects to it.
+    public func updateProviderKind(_ kind: LLMProviderKind) async {
+        guard kind != providerKind else { return }
+        providerKind = kind
+        settingsStorage.set(kind.rawValue, forKey: providerKindKey)
+        if kind != .ollama {
+            let url = loadPersistedBaseURL(for: kind) ?? kind.defaultBaseURL
+            await compatibleClient.setBaseURL(url)
+        }
         await refreshModels()
     }
     
@@ -344,9 +408,9 @@ public final class PrompteraState: ObservableObject {
         }
         lastWarmUp = (selectedModel, Date())
         let model = selectedModel
-        let client = ollamaClient
+        let provider = activeProvider
         Task.detached(priority: .utility) {
-            await client.warmUp(model: model)
+            await provider.warmUp(model: model)
         }
     }
     
@@ -354,17 +418,18 @@ public final class PrompteraState: ObservableObject {
         activeRefreshes += 1
         defer { activeRefreshes -= 1 }
         setStatus(L10n.t("Verificando modelos locais..."))
-        let available = await ollamaClient.isAvailable()
+        let provider = activeProvider
+        let available = await provider.isAvailable()
         self.isOllamaConnected = available
         
         guard available else {
-            self.errorMessage = L10n.t("Ollama offline. Execute 'ollama serve' no terminal.")
-            self.setStatus(L10n.t("Desconectado do Ollama"), kind: .error)
+            self.errorMessage = L10n.t("%@ offline. Verifique se o servidor está rodando.", providerKind.displayName)
+            self.setStatus(L10n.t("Desconectado do provedor"), kind: .error)
             return
         }
         
         do {
-            let models = try await ollamaClient.fetchAvailableModels()
+            let models = try await provider.fetchAvailableModels()
             self.availableModels = models
             self.errorMessage = nil
             

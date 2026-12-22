@@ -10,10 +10,14 @@ public struct HarnessExecutionEvent: Sendable {
 }
 
 public actor PromptHarness {
-    private let ollamaClient: OllamaClient
-    
+    private let provider: any LLMProvider
+
+    public init(provider: any LLMProvider) {
+        self.provider = provider
+    }
+
     public init(ollamaClient: OllamaClient) {
-        self.ollamaClient = ollamaClient
+        self.init(provider: ollamaClient)
     }
     
     // System instructions for the Meta-Prompt Architect with Semantic Concretization Engine
@@ -147,7 +151,7 @@ public actor PromptHarness {
                     continuation.yield(HarnessExecutionEvent(type: .stageChanged(stage)))
                     
                     var fullText = ""
-                    for try await token in await ollamaClient.streamGenerate(
+                    for try await token in await provider.streamGenerate(
                         model: model,
                         prompt: prompt,
                         system: system,

@@ -174,6 +174,7 @@ struct SettingsView: View {
     @State private var ollamaUrlText: String = "http://127.0.0.1:11434"
     @State private var urlError: String?
     @State private var languageStore = LanguageStore.shared
+    @State private var shortcutStore = ShortcutStore.shared
     private let themeStore = ThemeStore.shared
     
     var body: some View {
@@ -288,9 +289,29 @@ struct SettingsView: View {
                     }
                 }
                 
-                // Ollama Section
-                SettingsSection(title: L10n.t("Servidor Ollama Local"), icon: "server.rack") {
+                // Provider Section
+                SettingsSection(title: L10n.t("Provedor de LLM Local"), icon: "server.rack") {
                     VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Picker(L10n.t("Provedor"), selection: Binding(
+                                get: { state.providerKind },
+                                set: { newKind in Task { await state.updateProviderKind(newKind) } }
+                            )) {
+                                ForEach(LLMProviderKind.allCases) { kind in
+                                    Text(kind.displayName).tag(kind)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityHint(state.providerKind.helpText)
+
+                            Text(state.providerKind.helpText)
+                                .font(.caption)
+                                .foregroundStyle(PrompteraColors.textSecondary)
+                        }
+
+                        Divider()
+                            .background(PrompteraColors.borderSubtle)
+
                         HStack(spacing: 12) {
                             Circle()
                                 .fill(state.isOllamaConnected ? PrompteraColors.success : PrompteraColors.error)
@@ -299,10 +320,12 @@ struct SettingsView: View {
                                 .accessibilityHidden(true)
                             
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(state.isOllamaConnected ? L10n.t("Ollama Conectado") : L10n.t("Ollama Não Detectado"))
+                                Text(state.isOllamaConnected
+                                     ? L10n.t("%@ Conectado", state.providerKind.displayName)
+                                     : L10n.t("%@ Não Detectado", state.providerKind.displayName))
                                     .font(.headline)
                                     .foregroundStyle(PrompteraColors.textPrimary)
-                                Text(state.isOllamaConnected ? L10n.t("Pronto para gerar prompts") : L10n.t("Execute 'ollama serve' no terminal"))
+                                Text(state.isOllamaConnected ? L10n.t("Pronto para gerar prompts") : L10n.t("Verifique se o provedor está rodando."))
                                     .font(.caption)
                                     .foregroundStyle(PrompteraColors.textSecondary)
                             }
@@ -325,12 +348,12 @@ struct SettingsView: View {
                             .accessibilityHint(L10n.t("Verifica novamente a conexão e a lista de modelos do Ollama."))
                         }
                         
-                        // Ollama URL Configuration
+                        // Provider URL Configuration
                         Divider()
                             .background(PrompteraColors.borderSubtle)
                         
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(L10n.t("URL do Servidor Ollama"))
+                            Text(L10n.t("URL do Servidor"))
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(PrompteraColors.textSecondary)
                             
@@ -340,7 +363,7 @@ struct SettingsView: View {
                                     .frame(width: 20)
                                     .accessibilityHidden(true)
                                 
-                                TextField("http://127.0.0.1:11434", text: $ollamaUrlText)
+                                TextField(state.providerKind.defaultBaseURL.absoluteString, text: $ollamaUrlText)
                                     .textFieldStyle(.plain)
                                     .font(.system(.callout, design: .monospaced))
                                     .onSubmit(applyURL)
@@ -582,6 +605,37 @@ struct SettingsView: View {
                     }
                 }
                 
+                // Global Shortcut Section
+                SettingsSection(title: L10n.t("Atalho Global"), icon: "keyboard") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(L10n.t("Abrir o Promptera com um atalho global"), isOn: Binding(
+                            get: { shortcutStore.isEnabled },
+                            set: { shortcutStore.isEnabled = $0 }
+                        ))
+                        .toggleStyle(.switch)
+                        .accessibilityHint(L10n.t("Permite abrir e fechar o Promptera de qualquer aplicativo."))
+
+                        if shortcutStore.isEnabled {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(L10n.t("Combinação"))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(PrompteraColors.textSecondary)
+                                Picker(L10n.t("Combinação"), selection: Binding(
+                                    get: { shortcutStore.shortcut },
+                                    set: { shortcutStore.shortcut = $0 }
+                                )) {
+                                    ForEach(GlobalShortcut.allCases) { shortcut in
+                                        Text(shortcut.displayName).tag(shortcut)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .accessibilityHint(L10n.t("Atalho usado para abrir e fechar o Promptera."))
+                            }
+                        }
+                    }
+                }
+
                 // About Section
                 SettingsSection(title: L10n.t("Sobre"), icon: "info.circle") {
                     HStack(spacing: 12) {
@@ -683,9 +737,18 @@ struct SettingsView: View {
         }
         .onAppear {
             Task {
-                let url = await state.ollamaClient.baseURL
+                let url = await state.currentBaseURL()
                 await MainActor.run {
                     ollamaUrlText = url.absoluteString
+                }
+            }
+        }
+        .onChange(of: state.providerKind) { _, _ in
+            Task {
+                let url = await state.currentBaseURL()
+                await MainActor.run {
+                    ollamaUrlText = url.absoluteString
+                    urlError = nil
                 }
             }
         }
@@ -713,7 +776,7 @@ struct SettingsView: View {
         }
         urlError = nil
         ollamaUrlText = trimmed
-        Task { await state.applyOllamaBaseURL(url) }
+        Task { await state.applyBaseURL(url) }
     }
     
     private func exportData() {

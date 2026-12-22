@@ -23,7 +23,7 @@ public enum OllamaError: LocalizedError {
     }
 }
 
-public actor OllamaClient {
+public actor OllamaClient: LLMProvider {
     public var baseURL: URL
     private let session: URLSession
 
@@ -62,6 +62,10 @@ public actor OllamaClient {
     
     public func setBaseURL(_ url: URL) {
         self.baseURL = url
+    }
+
+    public func currentBaseURL() async -> URL {
+        baseURL
     }
     
     public func isAvailable() async -> Bool {
@@ -120,7 +124,7 @@ public actor OllamaClient {
         system: String? = nil,
         temperature: Double = 0.7,
         format: String? = nil  // ex: "json" para forçar saída estruturada
-    ) -> AsyncThrowingStream<String, Error> {
+    ) async -> AsyncThrowingStream<String, Error> {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 let url = baseURL.appendingPathComponent("api/generate")
@@ -203,7 +207,7 @@ public actor OllamaClient {
         format: String? = nil
     ) async throws -> String {
         var accumulated = ""
-        for try await token in streamGenerate(model: model, prompt: prompt, system: system, temperature: temperature, format: format) {
+        for try await token in await streamGenerate(model: model, prompt: prompt, system: system, temperature: temperature, format: format) {
             accumulated += token
         }
         return accumulated
