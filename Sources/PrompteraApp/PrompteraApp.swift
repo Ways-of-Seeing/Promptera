@@ -4,6 +4,9 @@ import PrompteraKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var menuBarController: MenuBarController?
+    private var state: PrompteraState?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let directory = ScreenshotRenderer.outputDirectory {
             ScreenshotRenderer.run(into: directory)
@@ -14,24 +17,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         ThemeStore.shared.applyAppearance()
         UpdateController.shared.start()
+
+        // Owned by the delegate (not a SwiftUI view) so clipboard monitoring starts
+        // at launch and the popover state survives open/close cycles.
+        let state = PrompteraState()
+        self.state = state
+        self.menuBarController = MenuBarController(state: state)
     }
 }
 
 @main
 struct PrompteraApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    // Owned by the App (not the popover view) so clipboard monitoring starts at
-    // launch instead of the first time the menu is opened.
-    @StateObject private var state = ScreenshotRenderer.outputDirectory == nil
-        ? PrompteraState()
-        : PrompteraState(clipboardManager: ClipboardManager(persistent: false), autoRefresh: false)
 
     var body: some Scene {
-        MenuBarExtra {
-            MainMenuView(state: state)
-        } label: {
-            Image(nsImage: MenuBarIcon.image(generating: state.isGenerating))
-        }
-        .menuBarExtraStyle(.window)
+        // The menu bar UI is provided by `MenuBarController`; this empty Settings
+        // scene keeps the SwiftUI `App` lifecycle alive without showing a window.
+        Settings { EmptyView() }
     }
 }

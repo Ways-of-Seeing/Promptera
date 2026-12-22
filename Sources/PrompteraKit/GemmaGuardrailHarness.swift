@@ -124,7 +124,7 @@ public enum GemmaHarnessError: LocalizedError, Equatable, Sendable {
 /// 5. Auto-reparo: reenvia com descrição do erro, até `maxRepairAttempts` vezes.
 /// 6. Temperatura baixa (0.3) para saídas determinísticas.
 public actor GemmaGuardrailHarness {
-    private let ollamaClient: OllamaClient
+    private let provider: any LLMProvider
 
     /// Número máximo de tentativas de auto-reparo quando o Gemma sai do esquema.
     public let maxRepairAttempts: Int
@@ -132,9 +132,13 @@ public actor GemmaGuardrailHarness {
     /// Temperatura usada com o Gemma (baixa = menos criatividade = menos alucinação).
     public let temperature: Double = 0.3
 
-    public init(ollamaClient: OllamaClient, maxRepairAttempts: Int = 3) {
-        self.ollamaClient = ollamaClient
+    public init(provider: any LLMProvider, maxRepairAttempts: Int = 3) {
+        self.provider = provider
         self.maxRepairAttempts = maxRepairAttempts
+    }
+
+    public init(ollamaClient: OllamaClient, maxRepairAttempts: Int = 3) {
+        self.init(provider: ollamaClient, maxRepairAttempts: maxRepairAttempts)
     }
 
     // MARK: - System prompt (língua do vendor: Inglês)
@@ -200,7 +204,7 @@ public actor GemmaGuardrailHarness {
                 do {
                     continuation.yield(HarnessExecutionEvent(type: .stageChanged(L10n.t("Conectando ao Gemma local %@...", model))))
 
-                    let available = await ollamaClient.isModelInstalled(model)
+                    let available = await provider.isModelInstalled(model)
                     guard available else {
                         continuation.finish(throwing: GemmaHarnessError.modelNotAvailable(model))
                         return
@@ -211,7 +215,7 @@ public actor GemmaGuardrailHarness {
                     let userPrompt = buildUserPrompt(rawInput: rawInput, preset: preset, mode: mode)
 
                     var fullJSON = ""
-                    for try await token in await ollamaClient.streamGenerate(
+                    for try await token in await provider.streamGenerate(
                         model: model,
                         prompt: userPrompt,
                         system: Self.systemPrompt,
@@ -363,7 +367,7 @@ public actor GemmaGuardrailHarness {
         """
 
         var translated = ""
-        for try await token in await ollamaClient.streamGenerate(
+        for try await token in await provider.streamGenerate(
             model: model,
             prompt: userPrompt,
             system: translateSystem,
@@ -399,7 +403,7 @@ public actor GemmaGuardrailHarness {
         """
 
         var repaired = ""
-        for try await token in await ollamaClient.streamGenerate(
+        for try await token in await provider.streamGenerate(
             model: model,
             prompt: repairPrompt,
             system: repairSystem,
