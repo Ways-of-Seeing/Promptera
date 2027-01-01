@@ -102,6 +102,7 @@ Além dos presets originais, o Promptera inclui:
 ### 9. Configurações Persistentes
 - Modelo, preset e modo salvos automaticamente
 - URL do Ollama configurável
+- Em **OpenAI-compatível**, aplique primeiro o endereço do servidor sem o `/v1` final. Se o servidor exigir autenticação, salve a chave opcional para esse endereço exato. A chave fica nas Chaves do macOS e não entra na exportação. Para excluí-la, selecione o mesmo endereço e clique em **Remover chave**. Use HTTPS ou HTTP em loopback para enviar a chave. Os prompts vão ao servidor escolhido. Mantenha o servidor local padrão para processamento local.
 - Exportação/Importação completa (JSON)
   - Prompts gerados e biblioteca de prompts
   - Histórico de clipboard

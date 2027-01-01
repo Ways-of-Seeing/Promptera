@@ -54,6 +54,7 @@ public final class PrompteraState: ObservableObject {
     /// Backend selected in Settings. `.ollama` reuses `ollamaClient`; other kinds
     /// route through `compatibleClient`.
     @Published public private(set) var providerKind: LLMProviderKind = .ollama
+    private var providerRevision = 0
     private var compatibleClient = OpenAICompatibleClient(baseURL: LLMProviderKind.lmStudio.defaultBaseURL)
 
     /// Harnesses are built on demand so they always use the active provider.
@@ -164,7 +165,7 @@ public final class PrompteraState: ObservableObject {
 
         let kind = loadPersistedProviderKind()
         self.providerKind = kind
-        self.compatibleClient = OpenAICompatibleClient(baseURL: loadPersistedBaseURL(for: kind) ?? kind.defaultBaseURL)
+        self.compatibleClient = Self.client(for: kind, url: loadPersistedBaseURL(for: kind) ?? kind.defaultBaseURL)
 
         guard autoRefresh else { return }
 
@@ -372,21 +373,44 @@ public final class PrompteraState: ObservableObject {
         await activeProvider.currentBaseURL()
     }
 
+    private static func client(for kind: LLMProviderKind, url: URL) -> OpenAICompatibleClient {
+        OpenAICompatibleClient(baseURL: url, keyStore: kind == .openAICompatible ? ProviderKeychain.shared : nil)
+    }
+
+    /// The destination must still match the settings shown when the user clicked.
+    public func updateProviderKey(_ key: String?, for endpoint: URL) async throws {
+        guard providerKind == .openAICompatible else { throw ProviderKeyError.unsupportedEndpoint }
+        let revision = providerRevision
+        try await compatibleClient.updateKey(key, for: endpoint)
+        guard revision == providerRevision else { return }
+        providerRevision += 1
+        availableModels = []
+        await refreshModels()
+    }
+
     /// Persists the URL for the active provider and reconnects.
     public func applyBaseURL(_ url: URL) async {
         settingsStorage.set(url.absoluteString, forKey: baseURLKey(for: providerKind))
-        await activeProvider.setBaseURL(url)
+        providerRevision += 1
+        availableModels = []
+        if providerKind == .ollama {
+            await ollamaClient.setBaseURL(url)
+        } else {
+            compatibleClient = Self.client(for: providerKind, url: url)
+        }
         await refreshModels()
     }
 
     /// Switches the active provider and reconnects to it.
     public func updateProviderKind(_ kind: LLMProviderKind) async {
         guard kind != providerKind else { return }
+        providerRevision += 1
+        availableModels = []
         providerKind = kind
         settingsStorage.set(kind.rawValue, forKey: providerKindKey)
         if kind != .ollama {
             let url = loadPersistedBaseURL(for: kind) ?? kind.defaultBaseURL
-            await compatibleClient.setBaseURL(url)
+            compatibleClient = Self.client(for: kind, url: url)
         }
         await refreshModels()
     }
@@ -419,7 +443,9 @@ public final class PrompteraState: ObservableObject {
         defer { activeRefreshes -= 1 }
         setStatus(L10n.t("Verificando modelos locais..."))
         let provider = activeProvider
+        let revision = providerRevision
         let available = await provider.isAvailable()
+        guard revision == providerRevision else { return }
         self.isOllamaConnected = available
         
         guard available else {
@@ -430,6 +456,7 @@ public final class PrompteraState: ObservableObject {
         
         do {
             let models = try await provider.fetchAvailableModels()
+            guard revision == providerRevision else { return }
             self.availableModels = models
             self.errorMessage = nil
             
@@ -468,6 +495,7 @@ public final class PrompteraState: ObservableObject {
             
             self.setStatus(L10n.t("Pronto (%d modelos locais)", models.count), kind: .success)
         } catch {
+            guard revision == providerRevision else { return }
             self.errorMessage = L10n.t("Falha ao carregar modelos: %@", error.localizedDescription)
             self.setStatus(L10n.t("Erro de conexão"), kind: .error)
         }

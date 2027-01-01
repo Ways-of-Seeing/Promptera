@@ -338,3 +338,13 @@
 "Bom equilíbrio de qualidade e consumo da linha Gemma 2." = "Buen equilibrio de calidad y consumo de la línea Gemma 2.";
 "Gemma 2 27B" = "Gemma 2 27B";
 "Maior modelo Gemma 2, requer 40 GB+ de memória unificada." = "Modelo más grande de Gemma 2, requiere 40 GB+ de memoria unificada.";
+
+/* OpenAI-compatible */
+"Chave de API opcional" = "Clave de API opcional";
+"Salvar chave" = "Guardar clave";
+"Remover chave" = "Eliminar clave";
+"A chave fica nas Chaves do macOS apenas para esta URL." = "La clave se guarda en el llavero de macOS solo para esta URL.";
+"Chave removida." = "Clave eliminada.";
+"Chave salva." = "Clave guardada.";
+"Não foi possível atualizar a chave. Verifique a URL e as Chaves do macOS." = "No se pudo actualizar la clave. Revisa la URL y el llavero de macOS.";
+"Para salvar uma chave, aplique uma URL HTTPS ou HTTP de loopback." = "Para guardar una clave, aplica una URL HTTPS o HTTP de loopback.";

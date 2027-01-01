@@ -102,6 +102,7 @@ Além dos presets originais, o Promptera inclui:
 ### 9. Persistent Settings
 - Model, preset, and mode saved automatically
 - Configurable Ollama URL
+- Under **OpenAI-compatible**, apply the server address without the trailing `/v1` first. If the server requires authentication, save the optional API key for that exact address. The key stays in macOS Keychain and is excluded from exports. To remove it, select the same address and click **Remove key**. Keys require HTTPS or loopback HTTP. Prompts go to the selected server. Keep the default local server for local processing.
 - Full Export/Import (JSON)
   - Generated prompts and prompt library
   - Clipboard history
