@@ -68,6 +68,7 @@ Descarga el `.dmg` más reciente en [Releases](https://github.com/Ways-of-Seeing
 ### 5. Configuraciones Persistentes
 - Modelo, preset y modo guardados automáticamente
 - URL de Ollama configurable
+- En **OpenAI compatible**, aplica primero la dirección del servidor sin el `/v1` final. Si requiere autenticación, guarda la clave opcional para esa dirección exacta. La clave queda en el llavero de macOS y se excluye de las exportaciones. Para borrarla, selecciona la misma dirección y pulsa **Eliminar clave**. Las claves requieren HTTPS o HTTP en loopback. Los prompts se envían al servidor elegido. Mantén el servidor local predeterminado para procesarlos en tu equipo.
 - Exportación/Importación completa (JSON)
   - Prompts generados y biblioteca de prompts
   - Historial de clipboard

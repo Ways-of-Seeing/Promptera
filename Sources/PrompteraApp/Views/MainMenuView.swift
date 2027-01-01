@@ -169,10 +169,51 @@ public struct MainMenuView: View {
     }
 }
 
+private struct ProviderKeyEditor: View {
+    @ObservedObject var state: PrompteraState
+    let endpoint: URL
+    @State private var draft = ""
+    @State private var saving = false
+    @State private var message: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SecureField(L10n.t("Chave de API opcional"), text: $draft)
+                .onSubmit { if !draft.isEmpty && !saving { save(draft) } }
+            HStack {
+                Button(L10n.t("Salvar chave")) { save(draft) }
+                    .disabled(draft.isEmpty)
+                Button(L10n.t("Remover chave")) { save(nil) }
+            }
+            Text(message ?? L10n.t("A chave fica nas Chaves do macOS apenas para esta URL."))
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(saving)
+        .onDisappear { draft = "" }
+    }
+
+    private func save(_ key: String?) {
+        saving = true
+        draft = ""
+        message = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await state.updateProviderKey(key, for: endpoint)
+                message = key == nil ? L10n.t("Chave removida.") : L10n.t("Chave salva.")
+            } catch {
+                message = L10n.t("Não foi possível atualizar a chave. Verifique a URL e as Chaves do macOS.")
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var state: PrompteraState
     @State private var ollamaUrlText: String = "http://127.0.0.1:11434"
     @State private var urlError: String?
+    @State private var appliedURL: URL?
     @State private var languageStore = LanguageStore.shared
     @State private var shortcutStore = ShortcutStore.shared
     private let themeStore = ThemeStore.shared
@@ -367,8 +408,8 @@ struct SettingsView: View {
                                     .textFieldStyle(.plain)
                                     .font(.system(.callout, design: .monospaced))
                                     .onSubmit(applyURL)
-                                    .accessibilityLabel(L10n.t("URL do Servidor Ollama"))
-                                    .accessibilityHint(L10n.t("Endereço HTTP do servidor Ollama local."))
+                                    .accessibilityLabel(L10n.t("URL do Servidor"))
+                                    .accessibilityHint(state.providerKind.helpText)
                                 
                                 Button(action: applyURL) {
                                     Label(L10n.t("Aplicar"), systemImage: "checkmark")
@@ -395,6 +436,17 @@ struct SettingsView: View {
                             }
                         }
                         
+                        if state.providerKind == .openAICompatible, let appliedURL,
+                           appliedURL.absoluteString == ollamaUrlText,
+                           OpenAICompatibleClient.supportsKey(appliedURL) {
+                            ProviderKeyEditor(state: state, endpoint: appliedURL)
+                                .id(appliedURL)
+                        } else if state.providerKind == .openAICompatible {
+                            Text(L10n.t("Para salvar uma chave, aplique uma URL HTTPS ou HTTP de loopback."))
+                                .font(.caption)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
                         if !state.availableModels.isEmpty {
                             Divider()
                                 .background(PrompteraColors.borderSubtle)
@@ -739,6 +791,7 @@ struct SettingsView: View {
             Task {
                 let url = await state.currentBaseURL()
                 await MainActor.run {
+                    appliedURL = url
                     ollamaUrlText = url.absoluteString
                 }
             }
@@ -747,6 +800,7 @@ struct SettingsView: View {
             Task {
                 let url = await state.currentBaseURL()
                 await MainActor.run {
+                    appliedURL = url
                     ollamaUrlText = url.absoluteString
                     urlError = nil
                 }
@@ -770,12 +824,14 @@ struct SettingsView: View {
         let trimmed = ollamaUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.host != nil else {
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else {
             urlError = L10n.t("URL inválida. Use o formato http://host:porta")
             return
         }
         urlError = nil
         ollamaUrlText = trimmed
+        appliedURL = url
         Task { await state.applyBaseURL(url) }
     }
     

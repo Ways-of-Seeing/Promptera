@@ -1,23 +1,44 @@
 import Foundation
 
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 /// Talks to any local server that exposes the OpenAI Chat Completions API
 /// (`/v1/models` and `/v1/chat/completions`). Works with LM Studio, vLLM,
 /// llama.cpp server and other OpenAI-compatible backends.
 public actor OpenAICompatibleClient: LLMProvider {
     public private(set) var baseURL: URL
-    private let apiKey: String?
+    private var apiKey: String?
+    private let keyStore: (any ProviderKeyStore)?
     private let session: URLSession
 
     public init(baseURL: URL, apiKey: String? = nil) {
-        self.baseURL = baseURL
-        self.apiKey = apiKey
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 120
-        config.timeoutIntervalForResource = 300
-        self.session = URLSession(configuration: config)
+        self.init(baseURL: baseURL, apiKey: apiKey, keyStore: nil)
     }
 
+    init(baseURL: URL, apiKey: String? = nil, keyStore: (any ProviderKeyStore)?) {
+        self.keyStore = keyStore
+        self.baseURL = baseURL
+        self.apiKey = apiKey
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 300
+        config.urlCredentialStorage = nil
+        config.httpShouldSetCookies = false
+        self.session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
     public func setBaseURL(_ url: URL) async {
+        if url != baseURL { apiKey = nil }
         self.baseURL = url
     }
 
@@ -25,24 +46,42 @@ public actor OpenAICompatibleClient: LLMProvider {
         baseURL
     }
 
-    private var authHeaders: [String: String] {
-        guard let apiKey, !apiKey.isEmpty else { return [:] }
-        return ["Authorization": "Bearer \(apiKey)"]
+    public static func supportsKey(_ url: URL) -> Bool {
+        guard let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return false }
+        return url.scheme?.lowercased() == "https" ||
+            (url.scheme?.lowercased() == "http" && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased()))
     }
 
-    private func makeRequest(path: String) -> URLRequest {
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
-        for (field, value) in authHeaders {
-            request.setValue(value, forHTTPHeaderField: field)
+    func updateKey(_ value: String?, for endpoint: URL) async throws {
+        guard let keyStore, baseURL == endpoint, Self.supportsKey(endpoint) else {
+            throw ProviderKeyError.unsupportedEndpoint
+        }
+        let key = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let key, key.isEmpty || !key.utf8.allSatisfy({ (33...126).contains($0) }) {
+            throw ProviderKeyError.invalidKey
+        }
+        try await keyStore.write(key, for: endpoint)
+    }
+
+    func makeRequest(path: String) async throws -> URLRequest {
+        // Capture the destination before awaiting Keychain. A provider switch
+        // cannot move an in-flight credential to another server.
+        let endpoint = baseURL
+        var request = URLRequest(url: endpoint.appendingPathComponent(path))
+        let allowed = Self.supportsKey(endpoint)
+        let stored = allowed ? try await keyStore?.read(for: endpoint) : nil
+        if let key = stored ?? apiKey, !key.isEmpty {
+            guard allowed else { throw ProviderKeyError.unsupportedEndpoint }
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
         return request
     }
 
     public func isAvailable() async -> Bool {
-        var request = makeRequest(path: "v1/models")
-        request.httpMethod = "GET"
-        request.timeoutInterval = 2.0
         do {
+            var request = try await makeRequest(path: "v1/models")
+            request.timeoutInterval = 2.0
             let (_, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse {
                 return (200...299).contains(http.statusCode)
@@ -54,8 +93,7 @@ public actor OpenAICompatibleClient: LLMProvider {
     }
 
     public func fetchAvailableModels() async throws -> [OllamaModelInfo] {
-        var request = makeRequest(path: "v1/models")
-        request.httpMethod = "GET"
+        let request = try await makeRequest(path: "v1/models")
 
         do {
             let (data, response) = try await session.data(for: request)
@@ -65,7 +103,7 @@ public actor OpenAICompatibleClient: LLMProvider {
             guard (200...299).contains(http.statusCode) else {
                 throw OpenAICompatibleError.serverError(
                     http.statusCode,
-                    String(data: data, encoding: .utf8) ?? ""
+                    HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
                 )
             }
 
@@ -106,10 +144,6 @@ public actor OpenAICompatibleClient: LLMProvider {
     ) async -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
-                var request = makeRequest(path: "v1/chat/completions")
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
                 var messages: [[String: String]] = []
                 if let system, !system.isEmpty {
                     messages.append(["role": "system", "content": system])
@@ -127,6 +161,9 @@ public actor OpenAICompatibleClient: LLMProvider {
                 }
 
                 do {
+                    var request = try await makeRequest(path: "v1/chat/completions")
+                    request.httpMethod = "POST"
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.httpBody = try JSONSerialization.data(withJSONObject: payload)
                     let (bytes, response) = try await session.bytes(for: request)
 
